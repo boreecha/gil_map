@@ -182,12 +182,14 @@ async function loadZip(file){
    else{
     const cand=[];
     if(prj)cand.push(['.prj',()=>proj4(prj,'EPSG:4326')]);
-    else cand.push(['EPSG:'+cs,()=>proj4(DEFS[cs],'EPSG:4326')]);
+    cand.push(['EPSG:'+cs,()=>proj4(DEFS[cs],'EPSG:4326')]);
+    if(xy[0]>700000&&xy[1]>1000000)cand.push(['EPSG:5179',()=>proj4(DEFS[5179],'EPSG:4326')]);
     for(const [nm,mk] of cand){try{const t=mk();if(inK(t.forward([xy[0],xy[1]]))){tr=t;used=nm;break}}catch(e){}}
     if(!tr){alert(name0(k)+': 좌표계를 판별하지 못했습니다.\n첫 좌표: '+xy[0]+', '+xy[1]+'\n파일 메뉴에서 좌표계를 바꿔 다시 여세요.');continue}
     fc.features.forEach(f=>f.geometry&&xform(f.geometry,tr));
    }
    status('좌표계: '+used);
+   if(prj&&tr&&used!=='.prj')alert(name0(k)+': .prj의 좌표계가 좌표값과 맞지 않아 '+used+'로 읽었습니다. 위치를 확인하세요.');
    fc.features.forEach((f,i)=>f._i=i);
    addLayer(k.split('/').pop(),fc);
   }catch(err){console.error(err);alert(`${k} 처리 오류: ${err.message}`)}
