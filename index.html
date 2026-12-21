@@ -194,18 +194,26 @@ async function loadZip(file){
  }
 }
 const files=L.layerGroup().addTo(map),canvas=L.canvas();
-function addLayer(name,fc){
+// 불러온 레이어를 아이폰에 보관 (오프라인에서도 표시)
+const idb=new Promise((res,rej)=>{const r=indexedDB.open('gil',1);r.onupgradeneeded=()=>r.result.createObjectStore('layers');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function store(mode,fn){const d=await idb;return new Promise((res,rej)=>{const t=d.transaction('layers',mode),q=fn(t.objectStore('layers'));t.oncomplete=()=>res(q.result);t.onerror=t.onabort=()=>rej(t.error)})}
+function addLayer(name,fc,old){
+ if(!old)files.eachLayer(x=>{if(x.name===name)files.removeLayer(x)});
  const g=L.geoJSON(fc,{style:{renderer:canvas,color:'#00e5ff',weight:1.5,fillOpacity:.1},
   pointToLayer:(f,ll)=>L.circleMarker(ll,{renderer:canvas,radius:5}),
   onEachFeature:(f,l)=>l.on('click',e=>{if(mode)return;L.DomEvent.stopPropagation(e);
    L.popup({maxHeight:220}).setLatLng(e.latlng).setContent(Object.entries(f.properties||{}).map(([k,v])=>`<b>${esc(k)}</b> ${esc(v)}`).join('<br>')).openOn(map)})}).addTo(files);
- g.name=name;if(g.getBounds().isValid())map.fitBounds(g.getBounds());say(`${name}: ${fc.features.length.toLocaleString()}개 불러옴`)}
+ g.name=name;
+ if(!old)store('readwrite',o=>o.put(fc,name)).catch(()=>alert(name+': 아이폰에 저장하지 못했습니다. 다음에 다시 불러오세요.'));if(g.getBounds().isValid())map.fitBounds(g.getBounds());say(`${name}: ${fc.features.length.toLocaleString()}개 불러옴`)}
 const CRS={5187:'5187 동부원점',5186:'5186 중부원점',5185:'5185 서부원점',5181:'5181 중부(y50만)',5179:'5179 UTM-K',5174:'5174 구 중부(Bessel)'};
 function fileSheet(){const s=$('sheet');s.style.display='block';s.innerHTML='<div class="row"><span>.prj 없을 때 좌표계</span><select id="cs">'+Object.entries(CRS).map(([v,n])=>`<option value="${v}">${n}</option>`).join('')+'</select></div><div class="row"><button>ZIP 열기 (SHP)</button></div>';
  $('cs').value=load('crs','5187');$('cs').onchange=()=>save('crs',$('cs').value);
  s.querySelector('button').onclick=()=>$('fi').click();
  files.eachLayer(g=>{const r=document.createElement('div');r.className='row';r.innerHTML=`<span>${esc(g.name)}</span><button>확대</button><button>제거</button>`;
-  const [a,b]=r.querySelectorAll('button');a.onclick=()=>{s.style.display='none';map.fitBounds(g.getBounds())};b.onclick=()=>{files.removeLayer(g);fileSheet()};s.appendChild(r)})}
+  const [a,b]=r.querySelectorAll('button');a.onclick=()=>{s.style.display='none';map.fitBounds(g.getBounds())};b.onclick=()=>{files.removeLayer(g);store('readwrite',o=>o.delete(g.name)).catch(()=>{});fileSheet()};s.appendChild(r)})}
 $('file').onclick=fileSheet;
+(async()=>{try{for(const n of await store('readonly',o=>o.getAllKeys()))addLayer(n,await store('readonly',o=>o.get(n)),true)}catch(e){}})();
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>say('오프라인 실행 준비 완료')).catch(()=>say('오프라인 저장을 설정하지 못했습니다.'))}
+navigator.storage?.persist?.();
 $('fi').onchange=async e=>{$('sheet').style.display='none';for(const f of e.target.files)await loadZip(f);e.target.value=''};
 </script></body></html>
